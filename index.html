@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>คลังยาอัจฉริยะ V9</title>
 <meta name="description" content="คลังยาอัจฉริยะ V9 — เปิดระบบของหน่วยงานแบบเต็มจอ สแกนบาร์โค้ดด้วยกล้องสด">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" id="v9mf" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b463d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -58,13 +58,69 @@ button{font:inherit;font-weight:600;font-size:16px;border:0;border-radius:12px;p
   <p class="note">ข้อมูล ผู้ใช้ และรหัสผ่าน อยู่ในระบบของหน่วยงานเหมือนเดิม หน้านี้ไม่เก็บข้อมูลยา<br>ขอลิงก์ได้จากผู้ดูแลระบบ (⚙️ ตั้งค่า หรือ Deploy › Manage deployments)</p>
 </form>
 <script>
-/* คลังยาอัจฉริยะ V9 — หน้าเปิดระบบจาก GitHub Pages (loader 1.0.0)
+/* คลังยาอัจฉริยะ V9 — หน้าเปิดระบบจาก GitHub Pages (loader 1.1.0)
  * โหลดหน้าเว็บ V9 สดจากโปรเจกต์ Apps Script ของหน่วยงาน (?api=…/exec) แล้วส่งคำสั่งกลับไปที่โปรเจกต์นั้น
+ * 1.1.0: ติดตั้งเป็นแอปแยกต่อหน่วยงาน (manifest ของแต่ละแห่ง: id + start_url มีลิงก์ของแห่งนั้น + ชื่อหน่วยงาน)
+ *        และแยกข้อมูลที่หน้า V9 จำไว้ในเครื่อง (dv9_*) ตามหน่วยงาน ไม่ปนกันเมื่อเครื่องเดียวเปิดหลายแห่ง
  * ต้องมีไฟล์ WebGitHub.gs ในโปรเจกต์ V9 • พัฒนาโดย นายเฉลิมพล ศรีนวลแสง นวก.สธ.ชพ. */
+/* <SITEMF> ส่วนนี้ต้องเหมือนกันทุกตัวอักษรใน index.html และ sw.js (ชุดทดสอบตรวจให้) */
+var V9MF = (function () {
+  function normApi(u, dev) {
+    u = String(u || '').trim().replace(/[?#].*$/, '');
+    var m = /^https:\/\/script\.google\.com\/(macros|a\/macros\/[A-Za-z0-9.-]+)\/s\/([A-Za-z0-9_-]{20,})\/exec$/.exec(u);
+    if (m) return 'https://script.google.com/' + m[1] + '/s/' + m[2] + '/exec';
+    if (dev && /^http:\/\/(localhost|127\.0\.0\.1):\d+\/[\w\/-]*exec$/.test(u)) return u;
+    return '';
+  }
+  /* รหัสหน่วยงาน 8 หลักจากลิงก์ Web app (FNV-1a) ใช้เป็น id ของแอปและช่องเก็บข้อมูลในเครื่อง */
+  function key(api) {
+    var s = String(api || ''), h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+  /* ชื่อหน่วยงานจากระบบ เช่น "โรงพยาบาลส่งเสริมสุขภาพตำบลตัวอย่าง" → เต็ม "รพ.สต.ตัวอย่าง" • สั้น "ตัวอย่าง" */
+  function org(t) {
+    t = String(t == null ? '' : t).replace(/[\u0000-\u001f<>"]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!t) return null;
+    var full = t.replace(/^โรงพยาบาลส่งเสริมสุขภาพตำบล\s*/, 'รพ.สต.').slice(0, 60);
+    var s = t.replace(/^(โรงพยาบาลส่งเสริมสุขภาพตำบล|รพ\.\s*สต\.?|สถานีอนามัย|ศูนย์สุขภาพชุมชน|โรงพยาบาล|รพ\.)\s*/, '')
+      .replace(/\s+(อ\.|อำเภอ|จ\.|จังหวัด|ต\.|ตำบล)\s*\S.*$/, '').trim();
+    return { full: full, short: (s || full).slice(0, 20) };
+  }
+  /* manifest ของหน่วยงาน: id และ start_url แยกตามลิงก์ Web app → ติดตั้งแยกแอปต่อหน่วยงาน */
+  function manifest(root, api, title, dev) {
+    var m = {
+      name: 'คลังยาอัจฉริยะ V9', short_name: 'คลังยา V9',
+      description: 'คลังยาอัจฉริยะ V9 — รับ-จ่ายยา สแกนบาร์โค้ดด้วยกล้องสด รายงานตามระเบียบพัสดุ',
+      lang: 'th', id: root, start_url: root, scope: root, display: 'standalone', orientation: 'any',
+      background_color: '#eef5f3', theme_color: '#0b463d',
+      icons: [
+        { src: root + 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: root + 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: root + 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+      ]
+    };
+    api = normApi(api, dev);
+    if (!api) return m;
+    m.id = root + '?site=' + key(api);
+    m.start_url = root + '?api=' + encodeURIComponent(api);
+    var o = org(title);
+    if (o) {
+      m.name = 'คลังยาอัจฉริยะ V9 ' + o.full;
+      m.short_name = o.short + ' คลังยา';
+      m.description = 'คลังยาอัจฉริยะ V9 ของ ' + o.full + ' — รับ-จ่ายยา สแกนบาร์โค้ดด้วยกล้องสด รายงานตามระเบียบพัสดุ';
+    }
+    return m;
+  }
+  return { normApi: normApi, key: key, org: org, manifest: manifest };
+})();
+/* </SITEMF> */
 (function () {
   'use strict';
-  var LOADER = '1.0.0', K_API = 'v9w_api', K_TRUST = 'v9w_trusted';
+  var LOADER = '1.1.0', K_API = 'v9w_api', K_TRUST = 'v9w_trusted', K_NAMES = 'v9w_names';
   var DEV = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  var ROOT = location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
+  var CUR = { api: '', title: '' };
   var $ = function (id) { return document.getElementById(id); };
   function ls(k, v) {
     try {
@@ -74,13 +130,9 @@ button{font:inherit;font-weight:600;font-size:16px;border:0;border-radius:12px;p
     return null;
   }
   /* รับเฉพาะลิงก์ Web app ของ Google Apps Script (…/exec) */
-  function norm(u) {
-    u = String(u || '').trim().replace(/[?#].*$/, '');
-    var m = /^https:\/\/script\.google\.com\/(macros|a\/macros\/[A-Za-z0-9.-]+)\/s\/([A-Za-z0-9_-]{20,})\/exec$/.exec(u);
-    if (m) return 'https://script.google.com/' + m[1] + '/s/' + m[2] + '/exec';
-    if (DEV && /^http:\/\/(localhost|127\.0\.0\.1):\d+\/[\w\/-]*exec$/.test(u)) return u;
-    return '';
-  }
+  function norm(u) { return V9MF.normApi(u, DEV); }
+  /* ช่องเก็บข้อมูลในเครื่องของแต่ละหน่วยงาน (ไม่ขึ้นต้นด้วย v9w_ เพื่อให้ trust() ล้างได้เหมือนเดิม) */
+  function nsOf(api) { return 'v9s:' + V9MF.key(api) + ':'; }
   function trusted() { try { var t = JSON.parse(ls(K_TRUST) || '[]'); return Array.isArray(t) ? t : []; } catch (e) { return []; } }
   /* ระบบที่ยังไม่เคยเปิดในเครื่องนี้: ล้างข้อมูลที่หน้าเว็บอื่นในโดเมนนี้จำไว้ (เช่นการจำการเข้าสู่ระบบ) ก่อนให้ระบบนั้นทำงาน */
   function trust(api) {
@@ -92,6 +144,64 @@ button{font:inherit;font-weight:600;font-size:16px;border:0;border-radius:12px;p
     } catch (e) { }
     t.push(api);
     ls(K_TRUST, JSON.stringify(t.slice(-20)));
+  }
+  /* รุ่นก่อน 1.1.0 หน้า V9 จำข้อมูล (dv9_*) รวมกันทุกหน่วยงาน — เป็นของหน่วยงานที่เปิดล่าสุด จึงย้ายเข้าช่องของหน่วยงานนั้น */
+  function adopt(prev) {
+    try {
+      var ks = [], i, k, P = prev ? nsOf(prev) : '';
+      for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k && k.indexOf('dv9_') === 0) ks.push(k); }
+      ks.forEach(function (k) {
+        if (P && localStorage.getItem(P + k) === null) localStorage.setItem(P + k, localStorage.getItem(k));
+        localStorage.removeItem(k);
+      });
+    } catch (e) { }
+  }
+  /* ชื่อหน่วยงานที่เคยเปิด (ใช้ตั้งชื่อแอปได้ทันทีตั้งแต่เริ่มโหลด) */
+  function names() { try { var o = JSON.parse(ls(K_NAMES) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+  function nameOf(api) { var t = api ? names()[V9MF.key(api)] : ''; return typeof t === 'string' ? t : ''; }
+  function keepName(api, t) {
+    t = String(t || '').trim().slice(0, 120);
+    if (!api || !t) return;
+    var o = names(), k = V9MF.key(api);
+    if (o[k] === t) return;
+    delete o[k]; o[k] = t;
+    var ks = Object.keys(o);
+    while (ks.length > 20) delete o[ks.shift()];
+    ls(K_NAMES, JSON.stringify(o));
+  }
+  /* manifest ของหน่วยงาน: ผ่าน service worker (https — Android ติดตั้งเป็นแอปเต็มได้) หรือ data: เมื่อยังไม่มี service worker */
+  function swOn() { try { return !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch (e) { return false; } }
+  function mfHref(api, title) {
+    if (!api) return ROOT + 'manifest.webmanifest';
+    if (swOn()) {
+      var p = new URLSearchParams();
+      p.set('api', api);
+      if (title) p.set('t', title);
+      return ROOT + 'site.webmanifest?' + p.toString();
+    }
+    return 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(V9MF.manifest(ROOT, api, title, DEV)));
+  }
+  function appTitle(title) { var o = V9MF.org(title); return o ? o.short + ' คลังยา' : 'คลังยา V9'; }
+  /* fresh = ใส่ลิงก์ manifest ใหม่ทั้งอัน ให้ Chrome อ่านซ้ำ (Chrome อาจค้าง manifest ตัวก่อนเมื่อเปลี่ยนติดกันตอนเขียนหน้าใหม่) */
+  function setMf(api, title, fresh) {
+    CUR.api = api || ''; CUR.title = String(title || '');
+    var href = mfHref(CUR.api, CUR.title), d = document;
+    var l = d.getElementById('v9mf');
+    if (l && fresh && l.parentNode) { l.parentNode.removeChild(l); l = null; }
+    if (!l) { l = d.createElement('link'); l.rel = 'manifest'; l.id = 'v9mf'; l.setAttribute('href', href); (d.head || d.documentElement).insertBefore(l, (d.head || d.documentElement).firstChild); }
+    else if (l.getAttribute('href') !== href) l.setAttribute('href', href);
+    var m = d.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (m) m.setAttribute('content', appTitle(CUR.title));
+    return href;
+  }
+  function mfSync(fresh) { if (CUR.api) setMf(CUR.api, CUR.title, fresh); }
+  window.__V9MF_SYNC = mfSync;
+  function swInit() {
+    try {
+      if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+      navigator.serviceWorker.addEventListener('controllerchange', function () { mfSync(); setTimeout(function () { mfSync(true); }, 300); });
+      navigator.serviceWorker.register(ROOT + 'sw.js', { scope: ROOT }).catch(function () { });
+    } catch (e) { }
   }
   function show(id) { $('vLoad').hidden = id !== 'vLoad'; $('vSetup').hidden = id !== 'vSetup'; }
   function err(box, html) { var b = $(box); b.innerHTML = html || ''; b.className = 'err' + (html ? ' on' : ''); }
@@ -124,7 +234,28 @@ button{font:inherit;font-weight:600;font-size:16px;border:0;border-radius:12px;p
   }
 
   /* ---------- ส่วนที่ฝังในหน้าเว็บ V9: แทน google.script.run ด้วยการส่งคำสั่งไปที่ doPost ---------- */
-  function shim(API, LOADER) {
+  function shim(API, LOADER, NS) {
+    /* ที่เก็บข้อมูลในเครื่องของหน้า V9 แยกตามหน่วยงาน: คีย์จริงคือ NS + คีย์เดิม (ไม่ได้ก็ใช้แบบเดิม) */
+    (function () {
+      try {
+        var raw = window.localStorage;
+        if (!raw || !NS) return;
+        var mine = function () {
+          var a = [];
+          for (var i = 0; i < raw.length; i++) { var k = raw.key(i); if (k && k.indexOf(NS) === 0) a.push(k.slice(NS.length)); }
+          return a;
+        };
+        var st = {
+          getItem: function (k) { return raw.getItem(NS + String(k)); },
+          setItem: function (k, v) { raw.setItem(NS + String(k), String(v)); },
+          removeItem: function (k) { raw.removeItem(NS + String(k)); },
+          clear: function () { mine().forEach(function (k) { raw.removeItem(NS + k); }); },
+          key: function (i) { var a = mine(); return i >= 0 && i < a.length ? a[i] : null; }
+        };
+        Object.defineProperty(st, 'length', { get: function () { return mine().length; } });
+        Object.defineProperty(window, 'localStorage', { configurable: true, enumerable: true, get: function () { return st; } });
+      } catch (e) { }
+    })();
     function call(fn, args) {
       return fetch(API, {
         method: 'POST', redirect: 'follow', cache: 'no-store',
@@ -163,16 +294,21 @@ button{font:inherit;font-weight:600;font-size:16px;border:0;border-radius:12px;p
       host: { close: function () { }, setHeight: function () { }, setWidth: function () { }, origin: location.origin, editor: { focus: function () { } } },
       url: { getLocation: function (cb) { var p = {}, ps = {}; new URLSearchParams(location.search).forEach(function (v, k) { if (k !== 'api') { if (!(k in p)) p[k] = v; (ps[k] = ps[k] || []).push(v); } }); cb({ parameter: p, parameters: ps, hash: location.hash.replace(/^#/, '') }); } }
     };
-    window.__V9WEB = { api: API, loader: LOADER };
+    window.__V9WEB = { api: API, loader: LOADER, ns: NS };
+    try {
+      var sync = function (fresh) { try { if (typeof window.__V9MF_SYNC === 'function') window.__V9MF_SYNC(fresh); } catch (e) { } };
+      if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', function () { sync(false); setTimeout(function () { sync(true); }, 300); });
+      var later = function () { setTimeout(function () { sync(true); }, 1500); };
+      if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
+    } catch (e) { }
   }
 
   function render(api, j) {
-    var base = location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
-    var head = '<script>(' + shim.toString() + ')(' + JSON.stringify(api) + ',' + JSON.stringify(LOADER) + ');<\/script>' +
-      '<link rel="manifest" href="' + base + 'manifest.webmanifest">' +
-      '<link rel="apple-touch-icon" href="' + base + 'icon-192.png">' +
+    var head = '<script>(' + shim.toString() + ')(' + JSON.stringify(api) + ',' + JSON.stringify(LOADER) + ',' + JSON.stringify(nsOf(api)) + ');<\/script>' +
+      '<link rel="manifest" id="v9mf" href="' + esc(mfHref(api, CUR.title)) + '">' +
+      '<link rel="apple-touch-icon" href="' + ROOT + 'icon-192.png">' +
       '<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">' +
-      '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="คลังยา V9">';
+      '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="' + esc(appTitle(CUR.title)) + '">';
     var src = String(j.html || '');
     var html = src.replace(/<head(\s[^>]*)?>/i, function (m) { return m + head; });
     if (html === src) html = head + src;
@@ -186,6 +322,7 @@ button{font:inherit;font-weight:600;font-size:16px;border:0;border-radius:12px;p
     $('lMsg').textContent = 'กำลังเปิดระบบ…';
     getJson(q(api, 'page')).then(function (j) {
       $('lMsg').textContent = (j.title || 'กำลังเปิดระบบ') + ' • รุ่น ' + (j.ver || '');
+      if (j.title) { keepName(api, j.title); setMf(api, j.title); }
       render(api, j);
     }).catch(function (e) {
       $('lBar').hidden = true; $('lMsg').textContent = 'เปิดระบบไม่สำเร็จ';
@@ -194,6 +331,7 @@ button{font:inherit;font-weight:600;font-size:16px;border:0;border-radius:12px;p
   }
   function setup(msg) {
     show('vSetup'); err('sErr', msg || '');
+    setMf('', '');
     var cur = ls(K_API); if (cur) $('u').value = cur;
     setTimeout(function () { try { $('u').focus(); } catch (e) { } }, 50);
   }
@@ -205,20 +343,26 @@ button{font:inherit;font-weight:600;font-size:16px;border:0;border-radius:12px;p
     var api = norm($('u').value);
     if (!api) { err('sErr', 'ลิงก์ไม่ถูกต้อง ต้องเป็นลิงก์ Web app ของ Google Apps Script ที่ลงท้ายด้วย <b>/exec</b>'); return; }
     $('bGo').disabled = true; $('bGo').textContent = 'กำลังตรวจลิงก์…'; err('sErr', '');
-    getJson(q(api, 'ping'), 30000).then(function () {
+    getJson(q(api, 'ping'), 30000).then(function (j) {
       trust(api); ls(K_API, api);
+      if (j.title) keepName(api, j.title);
+      setMf(api, nameOf(api));
       var p = new URLSearchParams(location.search); p.set('api', api);
       try { history.replaceState(null, '', '?' + p.toString()); } catch (e) { }
       load(api);
     }).catch(function (e) { err('sErr', why(e)); }).then(function () { $('bGo').disabled = false; $('bGo').textContent = 'เชื่อมต่อ'; });
   };
 
+  swInit();
   var p = new URLSearchParams(location.search), raw = p.get('api');
   var api = raw ? norm(raw) : '';
   if (raw && !api) { setup('ลิงก์ในที่อยู่เว็บไม่ถูกต้อง ต้องเป็นลิงก์ Web app ที่ลงท้ายด้วย <b>/exec</b>'); return; }
-  if (!api) api = norm(ls(K_API));
+  var prev = norm(ls(K_API));
+  adopt(prev);
+  if (!api) api = prev;
   if (!api) { setup(); return; }
   trust(api); ls(K_API, api);
+  setMf(api, nameOf(api));
   load(api);
 })();
 </script>
