@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ติดตั้งตัวอัปเดต • คลังยาอัจฉริยะ V9</title>
+<meta name="description" content="วิธีเพิ่มไฟล์ Update ให้คลังยาอัจฉริยะ V9 เพื่ออัปเดตรุ่นผ่าน GitHub ทำครั้งเดียวต่อแห่ง">
+<meta name="theme-color" content="#0b463d">
+<link rel="icon" href="../icon-192.png">
+<style>
+:root{--pri:#0f6b5c;--bg:#eef5f3;--card:#fff;--ink:#14302b;--mute:#516661;--line:#d5e3df;--ok:#e6f5ec;--ok-l:#a9d9bd;--warn:#fff6e0;--warn-l:#ecd08f;--code:#f3f7f6}
+@media (prefers-color-scheme:dark){:root{--pri:#2bb596;--bg:#0e1120;--card:#171b2b;--ink:#e7ecf3;--mute:#a3afc0;--line:#2a3147;--ok:#12312a;--ok-l:#2a6b57;--warn:#332a12;--warn-l:#6b5620;--code:#10142a}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.65 Sarabun,"Noto Sans Thai",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);padding:20px 16px 48px}
+main{max-width:760px;margin:0 auto}
+header{display:flex;gap:14px;align-items:center;margin:4px 0 18px}
+header img{width:56px;height:56px;border-radius:14px}
+h1{font-size:24px;line-height:1.3;margin:0}
+.sub{color:var(--mute);margin:2px 0 0}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;margin:0 0 14px}
+h2{font-size:19px;margin:0 0 6px}
+.step{display:grid;grid-template-columns:40px 1fr;gap:4px 14px}
+.no{width:40px;height:40px;border-radius:50%;background:var(--pri);color:#fff;font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:center}
+@media (prefers-color-scheme:dark){.no{color:#06231c}}
+.step>div:last-child{min-width:0}
+ol,ul{margin:6px 0 0;padding-left:22px}li{margin:3px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+button,.lnk{font:inherit;font-weight:700;border-radius:12px;padding:11px 18px;min-height:46px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
+.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+@media (prefers-color-scheme:dark){.pri{color:#06231c}}
+button:focus-visible,.lnk:focus-visible,summary:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.msg{font-weight:700}
+.ok{background:var(--ok);border:1px solid var(--ok-l);border-radius:12px;padding:10px 14px;margin-top:12px}
+.warn{background:var(--warn);border:1px solid var(--warn-l);border-radius:12px;padding:10px 14px;margin-top:12px}
+kbd{font:600 15px/1.4 inherit;font-family:inherit;background:var(--code);border:1px solid var(--line);border-radius:7px;padding:1px 8px;white-space:nowrap}
+.mock{border:1px solid var(--line);border-radius:12px;margin-top:12px;overflow:hidden;background:var(--code);font-size:14px}
+.mock .cap{padding:4px 12px;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line)}
+.mock .in{padding:10px 12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.f{padding:3px 10px;border-radius:7px}.f.on{background:var(--pri);color:#fff}
+@media (prefers-color-scheme:dark){.f.on{color:#06231c}}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:480px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mute);font-weight:600}
+details{border-top:1px solid var(--line);padding:10px 0}details:first-of-type{border-top:0}summary{font-weight:700;cursor:pointer}
+footer{color:var(--mute);text-align:center;font-size:14px;margin-top:22px}
+</style>
+</head>
+<body>
+<main>
+<header><img src="../icon-192.png" alt=""><div><h1>ติดตั้งตัวอัปเดต คลังยาอัจฉริยะ V9</h1><p class="sub">ทำครั้งเดียวต่อแห่ง ราว 3 นาที ครั้งต่อไปกดอัปเดตจากหน้าเว็บได้เลย</p></div></header>
+
+<section><h2>ก่อนเริ่ม</h2>
+<ul><li>ใช้คอมพิวเตอร์ และเข้าด้วย <b>Gmail เจ้าของไฟล์</b>ของหน่วยงาน</li>
+<li>ใช้ได้กับ V9 ทุกแบบ ทั้งที่ใช้คู่กับแอป AppSheet และรุ่นเว็บล้วน</li>
+<li>ข้อมูลยา รายการรับ-จ่าย ผู้ใช้ รหัสผ่าน ลิงก์เดิม และแอป AppSheet ไม่เปลี่ยน</li></ul>
+<div class="ok" id="ver">กำลังอ่านรุ่นล่าสุด…</div></section>
+
+<section class="step"><div class="no">1</div><div><h2>คัดลอกโค้ดตัวอัปเดต</h2>กดปุ่มนี้ โค้ดทั้งไฟล์จะอยู่ในคลิปบอร์ด
+<div class="row"><button class="pri" id="cp" type="button">📋 คัดลอกโค้ด Update</button><a class="lnk" id="dl" href="../release/Update.gs" download="Update.gs">⬇️ ดาวน์โหลดไฟล์</a><span class="msg" id="cm" role="status"></span></div></div></section>
+
+<section class="step"><div class="no">2</div><div><h2>เพิ่มไฟล์ชื่อ Update</h2>
+<ol><li>เปิดชีต Items ของหน่วยงาน แล้วกดเมนู <kbd>ส่วนขยาย</kbd> › <kbd>Apps Script</kbd></li><li>ข้างคำว่า ไฟล์ กด <kbd>+</kbd> › <kbd>สคริปต์</kbd> พิมพ์ชื่อ <b>Update</b> แล้วกด Enter</li><li>ลบข้อความเดิมในไฟล์ใหม่ทั้งหมด แล้ววางโค้ดที่คัดลอกมา</li><li>กดรูปแผ่นดิสก์ <b>บันทึก</b></li></ol>
+<div class="mock"><div class="cap">ภาพประกอบ: ไฟล์ Update ต้องอยู่ล่างสุด</div><div class="in"><span class="f">Code.gs</span><span class="f">Index.html</span><span class="f">…</span><span class="f on">Update.gs</span></div></div>
+<div class="warn">ห้ามลบหรือวางทับไฟล์เดิม เช่น Code และ Index ใช้เป็นตัวสำรองเมื่อต้องย้อนกลับ</div></div></section>
+
+<section class="step"><div class="no">3</div><div><h2>กด เรียกใช้ แล้วรอ ✅</h2>
+<ol><li>เปิดไฟล์ Update ค้างไว้ ช่องฟังก์ชันด้านบนต้องเป็น <b>UP_start</b></li><li>กด <kbd>▶ เรียกใช้</kbd></li><li>ถ้า Google ถามสิทธิ์: เลือกบัญชี › <kbd>ขั้นสูง</kbd> › <kbd>ไปที่ …</kbd> › <kbd>อนุญาต</kbd></li><li>รอราว 1 นาที จนบรรทัดสุดท้ายขึ้น <b>✅ เสร็จใน … วินาที</b></li></ol>
+<div class="mock"><div class="cap">ภาพประกอบ: แถบด้านบนของตัวแก้ไข</div><div class="in"><span class="f on">▶ เรียกใช้</span><span class="f">แก้ปัญหา</span><span class="f" style="border:1px solid var(--line)">UP_start ▾</span></div></div></div></section>
+
+<section class="step"><div class="no">4</div><div><h2>ทำให้ใช้งานได้</h2>
+<ol><li>มุมขวาบนกด <kbd>การทำให้ใช้งานได้</kbd> › <kbd>จัดการการทำให้ใช้งานได้</kbd></li><li>กดรูปดินสอ ✏️ › ช่องเวอร์ชัน เลือก <kbd>เวอร์ชันใหม่</kbd></li><li>ผู้มีสิทธิ์เข้าถึงต้องเป็น <b>ทุกคน</b> › กด <kbd>ทำให้ใช้งานได้</kbd></li><li>เปิดเว็บคลังยาใหม่ เลขรุ่นที่มุมล่างของเมนูต้องตรงกับรุ่นล่าสุดด้านบน</li></ol>
+<div class="ok"><b>เสร็จแล้ว</b> มีรุ่นใหม่เมื่อไร ผู้ดูแลระบบจะเห็นหน้าต่าง 🆕 มีรุ่นใหม่ให้อัปเดต กด ⬆️ อัปเดตเลย ได้ทันที</div></div></section>
+
+<section><h2>รุ่นที่ใช้อยู่ ทำตามหน้านี้ได้ไหม</h2><div class="scroll"><table><thead><tr><th>รุ่นที่ใช้อยู่</th><th>ทำอย่างไร</th></tr></thead><tbody>
+<tr><td>V9 คู่กับแอป AppSheet รุ่น 9.1.6 ขึ้นไป</td><td>ทำตาม 4 ขั้นด้านบน ข้ามไปรุ่นล่าสุดได้เลย</td></tr>
+<tr><td>V9 รุ่นเว็บล้วน (มีคำว่า WEB)</td><td>มีปุ่มอัปเดตแล้วไม่ต้องทำ • ยังไม่มีปุ่ม ทำตาม 4 ขั้น</td></tr>
+<tr><td>V7, V8 หรือเก่ากว่า</td><td>ยังใช้ไม่ได้ ต้องเปลี่ยนเป็น V9 ก่อน ติดต่อผู้พัฒนา</td></tr></tbody></table></div></section>
+
+<section><h2>ถ้าติดปัญหา</h2>
+<details><summary>ขึ้น ❌ ตอนกดเรียกใช้</summary><p>เว็บยังใช้รุ่นเดิมตามปกติ อ่านสาเหตุหลังเครื่องหมาย ❌ แก้แล้วกดเรียกใช้อีกครั้งได้ ถ้าไม่เข้าใจให้ถ่ายหน้าจอส่งผู้พัฒนา</p></details>
+<details><summary>ช่องฟังก์ชันไม่ใช่ UP_start</summary><p>กดไฟล์ Update ทางซ้ายก่อน แล้วกดช่องนั้นเลือก UP_start อย่ากดเรียกใช้ฟังก์ชันอื่น</p></details>
+<details><summary>ทำครบแล้ว แต่เว็บยังเป็นรุ่นเดิม</summary><p>ส่วนใหญ่คือขั้นที่ 4 ยังไม่ได้เลือก เวอร์ชันใหม่ ทำขั้นที่ 4 อีกครั้ง แล้วปิดหน้าเว็บและเปิดใหม่</p></details>
+<details><summary>ใช้รุ่นใหม่แล้วมีปัญหา ต้องการกลับรุ่นเดิม</summary><p>⚙️ ตั้งค่า → 💾 สำรองข้อมูล / รุ่น → 🛟 ใช้โค้ดเดิมในไฟล์ หรือในชีต Items กดเมนู 🔄 อัปเดต V9 → อัปเดต / ย้อนกลับรุ่น ข้อมูลยาและรายการรับ-จ่ายอยู่ครบ</p></details>
+<details><summary>แอป AppSheet แจ้งว่าโครงสร้างตารางเปลี่ยน</summary><p>รุ่นใหม่เพิ่มคอลัมน์ต่อท้ายแท็บ Items และ Inventory ไม่ย้ายหรือเปลี่ยนชื่อคอลัมน์เดิม ในโปรแกรมแก้ไข AppSheet กด Regenerate schema ของตารางนั้นหนึ่งครั้ง</p></details></section>
+<footer>พัฒนาโดย นายเฉลิมพล ศรีนวลแสง นวก.สธ.ชพ.</footer>
+</main>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, code = '';
+  fetch('../release/Update.gs?t=' + Math.floor(Date.now() / 6e4)).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) { if (t.indexOf('UP_start') > 0) code = t; }).catch(function () { });
+  var ver = function (f) { return fetch('../release/' + f + '.json?t=' + Math.floor(Date.now() / 6e4)).then(function (r) { return r.json(); }).then(function (j) { return JSON.parse(j.p); }); };
+  Promise.all([ver('app-stable'), ver('stable')]).then(function (v) {
+    $('ver').textContent = 'รุ่นล่าสุด: คู่กับแอป AppSheet = ' + v[0].ver + ' (' + v[0].date + ') • เว็บล้วน = ' + v[1].ver + ' (' + v[1].date + ')';
+  }).catch(function () { $('ver').textContent = 'อ่านเลขรุ่นล่าสุดไม่ได้ ตรวจอินเทอร์เน็ตแล้วโหลดหน้านี้ใหม่'; });
+  $('cp').onclick = function () {
+    var m = $('cm');
+    if (!code) { m.textContent = 'ยังโหลดโค้ดไม่เสร็จ รอสักครู่แล้วกดใหม่'; return; }
+    var done = function () { m.textContent = '✅ คัดลอกแล้ว ไปขั้นที่ 2'; };
+    var old = function () { var a = document.createElement('textarea'); a.value = code; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) { } a.remove(); if (ok) done(); else m.textContent = 'เบราว์เซอร์ไม่ให้คัดลอก ใช้ปุ่มดาวน์โหลดไฟล์แทน'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, old); else old();
+  };
+})();
+</script>
+</body>
+</html>
