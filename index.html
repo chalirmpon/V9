@@ -118,7 +118,8 @@ var V9MF = (function () {
 /* </SITEMF> */
 (function () {
   'use strict';
-  var LOADER = '1.2.0', K_API = 'v9w_api', K_TRUST = 'v9w_trusted', K_NAMES = 'v9w_names', K_APPS = 'v9w_apps';
+  var LOADER = '1.3.0', K_API = 'v9w_api', K_TRUST = 'v9w_trusted', K_NAMES = 'v9w_names', K_APPS = 'v9w_apps', K_BOOT = 'v9w_boot';
+  var WIPE = Promise.resolve();   // รอล้างข้อมูลที่เก็บไว้ก่อนเปิดระบบที่ไม่เคยเปิด
   var DEV = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   var ROOT = location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
   var CUR = { api: '', title: '' };
@@ -142,6 +143,7 @@ var V9MF = (function () {
     try {
       for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf('v9w_') !== 0) localStorage.removeItem(k); }
       sessionStorage.clear();
+      if (window.caches) WIPE = caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('v9dev_') === 0; }).map(function (k) { return caches.delete(k); })); }).catch(function () { });
     } catch (e) { }
     t.push(api);
     ls(K_TRUST, JSON.stringify(t.slice(-20)));
@@ -246,7 +248,8 @@ var V9MF = (function () {
   }
 
   /* ---------- ส่วนที่ฝังในหน้าเว็บ V9: แทน google.script.run ด้วยการส่งคำสั่งไปที่ doPost ---------- */
-  function shim(API, LOADER, NS) {
+  function shim(API, LOADER, NS, KEY, QUICK) {
+    var RAW = null; try { RAW = window.localStorage; } catch (e) { }
     /* ที่เก็บข้อมูลในเครื่องของหน้า V9 แยกตามหน่วยงาน: คีย์จริงคือ NS + คีย์เดิม (ไม่ได้ก็ใช้แบบเดิม) */
     (function () {
       try {
@@ -306,7 +309,25 @@ var V9MF = (function () {
       host: { close: function () { }, setHeight: function () { }, setWidth: function () { }, origin: location.origin, editor: { focus: function () { } } },
       url: { getLocation: function (cb) { var p = {}, ps = {}; new URLSearchParams(location.search).forEach(function (v, k) { if (k !== 'api') { if (!(k in p)) p[k] = v; (ps[k] = ps[k] || []).push(v); } }); cb({ parameter: p, parameters: ps, hash: location.hash.replace(/^#/, '') }); } }
     };
-    window.__V9WEB = { api: API, loader: LOADER, ns: NS };
+    /* 1.3.0 เปิดครั้งต่อไปเร็วขึ้น: จำเฉพาะรุ่นและค่าหัวเว็บ (ชื่อหน่วยงาน โลโก้ ธีม) ตัวหน้าเว็บอ่านจากโฟลเดอร์ release ของ GitHub */
+    var boots = function () { try { var o = JSON.parse(RAW.getItem('v9w_boot') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
+    var bootSet = function (v) { try { var o = boots(); delete o[KEY]; if (v) o[KEY] = v; var ks = Object.keys(o); while (ks.length > 20) delete o[ks.shift()]; RAW.setItem('v9w_boot', JSON.stringify(o)); } catch (e) { } };
+    window.__V9WEB = {
+      api: API, loader: LOADER, ns: NS, quick: !!QUICK,
+      keep: function (c) { if (c && c.version && c.title) { var o = boots()[KEY]; if (!o || JSON.stringify(o.c) !== JSON.stringify(c)) bootSet({ v: String(c.version), c: c }); } },
+      renew: function (v) {
+        var o = boots()[KEY], m = /WEB\.(\d+)$/.exec(v || '');
+        if (o && o.c && m && Number(m[1]) >= 10) { o.v = o.c.version = String(v); bootSet(o); } else bootSet(null);
+        location.reload();
+      }
+    };
+    if (QUICK) setTimeout(function () {   // เปิดจากในเครื่อง: ถามระบบว่ายังเป็นรุ่นเดียวกันหรือไม่
+      fetch(API + '?__v9web=ping', { cache: 'no-store', redirect: 'follow' }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || j.v9web !== 1 || !j.ok) return;
+        if (j.ver && j.ver !== QUICK) { if (typeof window.__V9NEW === 'function') window.__V9NEW(j.ver); return; }
+        var o = boots()[KEY]; if (o && o.c && j.title && o.c.title !== j.title) { o.c.title = j.title; bootSet(o); }
+      }).catch(function () { });
+    }, 700);
     try {
       var sync = function (fresh) { try { if (typeof window.__V9MF_SYNC === 'function') window.__V9MF_SYNC(fresh); } catch (e) { } };
       if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', function () { sync(false); setTimeout(function () { sync(true); }, 300); });
@@ -315,8 +336,8 @@ var V9MF = (function () {
     } catch (e) { }
   }
 
-  function render(api, j) {
-    var head = '<script>(' + shim.toString() + ')(' + JSON.stringify(api) + ',' + JSON.stringify(LOADER) + ',' + JSON.stringify(nsOf(api)) + ');<\/script>' +
+  function render(api, j, quick) {
+    var head = '<script>(' + shim.toString() + ')(' + JSON.stringify(api) + ',' + JSON.stringify(LOADER) + ',' + JSON.stringify(nsOf(api)) + ',' + JSON.stringify(V9MF.key(api)) + ',' + JSON.stringify(quick || '') + ');<\/script>' +
       '<link rel="manifest" id="v9mf" href="' + esc(mfHref(api, CUR.title)) + '">' +
       '<link rel="apple-touch-icon" href="' + ROOT + 'icon-192.png">' +
       '<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">' +
@@ -329,14 +350,36 @@ var V9MF = (function () {
     document.close();
   }
 
+  /* 1.3.0 เปิดเร็ว: เคยเปิดแล้วบนเครื่องนี้ (รุ่น WEB.10 ขึ้นไป) → หน้าเว็บจาก release/<รุ่น> + ค่าหัวเว็บที่จำไว้ ไม่ต้องรอ Google
+     ไม่พบรุ่นนั้นบน GitHub หรือไฟล์ผิดรูป → null = เปิดแบบเดิม */
+  function quickPage(api) {
+    var b = null;
+    try { b = (JSON.parse(ls(K_BOOT) || '{}') || {})[V9MF.key(api)]; } catch (e) { }
+    if (!b || !b.c || typeof b.c !== 'object' || !b.c.title || !/^\d+\.\d+\.\d+-WEB\.\d+$/.test(String(b.v)) || !window.fetch) return Promise.resolve(null);
+    var P = {}; new URLSearchParams(location.search).forEach(function (v, k) { if (k !== 'api' && k !== '__v9web' && !(k in P)) P[k] = v; });
+    var ctl = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+    return fetch(ROOT + 'release/' + b.v + '/Index.html.txt', { signal: ctl ? ctl.signal : undefined }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      clearTimeout(tm);
+      var mark = '<?!= BOOT ?>', i = t.indexOf(mark);
+      if (i < 0 || t.indexOf(mark, i + 5) >= 0 || t.indexOf('id="appCode"') < 0) return null;
+      var c = JSON.parse(JSON.stringify(b.c)); c.version = b.v;
+      var boot = JSON.stringify({ cfg: c, params: P }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+      return { ver: b.v, app: c.app, title: c.title, html: t.slice(0, i) + boot + t.slice(i + mark.length) };
+    }).catch(function () { clearTimeout(tm); return null; });
+  }
+
   function load(api) {
     show('vLoad'); err('lErr', ''); $('lAct').hidden = true; $('lBar').hidden = false;
     $('lMsg').textContent = 'กำลังเปิดระบบ…'; showApp(api);
-    getJson(q(api, 'page')).then(function (j) {
+    var up = function (j, quick) {
       showApp(api, j.app);
       $('lMsg').textContent = (j.title || 'กำลังเปิดระบบ') + ' • รุ่น ' + (j.ver || '');
       if (j.title) { keepName(api, j.title); setMf(api, j.title); }
-      render(api, j);
+      render(api, j, quick);
+    };
+    WIPE.then(function () { return quickPage(api); }).then(function (j) {
+      if (j) return up(j, j.ver);
+      return getJson(q(api, 'page')).then(function (x) { up(x); });
     }).catch(function (e) {
       $('lBar').hidden = true; $('lMsg').textContent = 'เปิดระบบไม่สำเร็จ';
       err('lErr', why(e)); $('lAct').hidden = false;

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><base target="_blank">
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px 20px;font:15px/1.6 Sarabun,"Noto Sans Thai",Tahoma,sans-serif;color:#132f47;background:#f2f6f8}
+h2{margin:0 0 4px;font-size:20px}.card{background:#fff;border:1px solid #d3e0e6;border-radius:14px;padding:14px 16px;margin:12px 0}
+label.f{display:block;font-weight:700;margin:8px 0 3px}input[type=text],input[type=password]{width:100%;height:42px;padding:0 12px;border:1px solid #b6c8d1;border-radius:10px;font:inherit}
+input:focus{outline:3px solid #9fd8cd;border-color:#0f766e}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.hint{font-size:13px;color:#4a6577}
+.chk{display:flex;gap:10px;padding:6px 0;cursor:pointer}.chk input{width:19px;height:19px;margin:3px 0 0;flex:none;accent-color:#0f766e}
+button{font:inherit;font-weight:700;border:1px solid #b6c8d1;background:#fff;border-radius:10px;min-height:42px;padding:0 16px;cursor:pointer;color:#132f47}button.p{background:#0f766e;border-color:#0f766e;color:#fff}button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.sp{flex:1}.err{background:#fdecea;border:1px solid #f0b4ae;border-radius:10px;padding:9px 13px;margin:10px 0;white-space:pre-wrap}.ok{background:#e8f6ee;border:1px solid #a9d9bd;border-radius:10px;padding:9px 13px;margin:10px 0}.warn{background:#fff6e0;border:1px solid #ecd08f;border-radius:10px;padding:9px 13px;margin:10px 0}
+.st{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid #edf2f4}.st b{min-width:26px}.st .m{font-size:13px;color:#4a6577}ol{margin:6px 0;padding-left:22px}li{margin:4px 0}
+.tree{font-size:14px;line-height:1.8;background:#f5f9fa;border-radius:10px;padding:8px 14px}.lk{font-family:monospace;font-size:13px;word-break:break-all;background:#f5f9fa;border-radius:8px;padding:8px 10px;margin:4px 0}
+@keyframes sp{to{transform:rotate(360deg)}}.spin{display:inline-block;width:16px;height:16px;border:3px solid #cfe3df;border-top-color:#0f766e;border-radius:50%;animation:sp 1s linear infinite}
+.pt{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.pt b{font-size:18px;color:#0b5c55}.pt span{font-weight:700}.pb{height:14px;border-radius:7px;background:#dbe7ea;overflow:hidden;margin:7px 0 5px}.pb i{display:block;height:100%;width:0;border-radius:7px;background:#0f766e;transition:width .9s linear}
+.st .t{margin-left:auto;font-size:13px;color:#4a6577;white-space:nowrap;padding-left:8px}
+@media(max-width:520px){.two{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.spin{animation-duration:4s}.pb i{transition:none}}
+</style></head><body>
+<div id="app"><div class="card"><span class="spin"></span> กำลังตรวจไฟล์นี้…</div></div>
+<script>
+var TOK = <?!= JSON.stringify(TOK) ?>, S = null, BUSY = false;
+var STEPS = [['folder', '📁 โฟลเดอร์หลักและโฟลเดอร์ย่อย'], ['backup', '💾 สำรองของเดิม'], ['tabs', '📋 เตรียมแท็บข้อมูล'], ['clean', '🧹 ปรับข้อมูลให้เป็นของระบบใหม่'], ['connect', '🗄️ ไฟล์ข้อมูลเว็บและค่าหน่วยงาน'], ['finish', '✅ เปิดใช้งาน']];
+function $(i) { return document.getElementById(i); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function call(a, p) { return new Promise(function (ok, no) { google.script.run.withSuccessHandler(function (r) { if (r && r.ok) ok(r.data); else no(new Error((r && r.error) || 'เกิดข้อผิดพลาด')); }).withFailureHandler(function (e) { no(e); }).SU_api(TOK, a, p || {}); }); }
+function view(h) { $('app').innerHTML = h; window.scrollTo(0, 0); }
+function fail(e) { var d = $('msg'); if (d) d.innerHTML = '<div class="err" role="alert">' + esc(e.message || e) + '</div>'; }
+function baht(n) { return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function rnd() { var c = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789', a = new Uint32Array(10), o = ''; crypto.getRandomValues(a); for (var i = 0; i < 10; i++) o += c[a[i] % c.length]; return o; }
+function dur(s) { s = Math.max(1, s); if (s < 60) return Math.ceil(s / 5) * 5 + ' วินาที'; s = Math.ceil(s / 10) * 10; var m = Math.floor(s / 60), r = s % 60; return m + ' นาที' + (r && m < 10 ? ' ' + r + ' วินาที' : ''); }
+function mss(s) { s = Math.floor(s); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+function hm(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + '.' + ('0' + d.getMinutes()).slice(-2) + ' น.'; }
+var PG = null, IT = null;
+function pgHtml() { return '<div id="pg"><div class="pt"><b id="pgL"></b><span class="sp"></span><span id="pgP"></span></div><div class="pb" id="pgB" role="progressbar" aria-label="ความคืบหน้า" aria-valuemin="0" aria-valuemax="100"><i id="pgI"></i></div><div class="hint" id="pgE"></div></div>'; }
+function pgOn(parts) { pgOff(); var n = Date.now(); PG = { p: parts, i: 0, t0: n, ts: n, k: 1, de: 0, da: 0, mx: 0 }; PG.tm = setInterval(pgDraw, 1000); pgDraw(); }
+function pgOff(m) { if (PG) clearInterval(PG.tm); PG = null; if (m && $('pgL')) { $('pgL').textContent = m; $('pgE').textContent = ''; } }
+function pgNext() { var c = PG.p[PG.i], a = (Date.now() - PG.ts) / 1000; if (!c.n) { PG.de += c.e; PG.da += a; PG.k = Math.min(4, Math.max(.6, PG.da / PG.de)); } PG.i++; PG.ts = Date.now(); pgDraw(); return a; }
+function pgCnt(h, n) { var c = PG.p[PG.i], t = Date.now(); if (c.h0 == null) { c.h0 = h; c.t0 = t; } else if (h > c.h0) c.r = (t - c.t0) / 1000 / (h - c.h0); c.n = n || 1; c.h = n ? h : 1; c.ht = t; pgDraw(); }
+function pgLeft() {
+  var n = Date.now(), L = 0, over = 0;
+  PG.p.slice(PG.i).forEach(function (c, j) {
+    var e = c.n ? (c.n - c.h) * c.r + 3 - (n - c.ht) / 1000 : c.e * (c.r ? 1 : PG.k) - (j ? 0 : (n - PG.ts) / 1000);
+    if (e < 0) { over = -e; e = 0; }
+    L += e;
+  });
+  return { s: L, over: over };
+}
+function pgDraw() {
+  if (!PG || !$('pgL')) return;
+  var x = pgLeft(), n = Date.now(), el = (n - PG.t0) / 1000, slow = x.over > 10, c = PG.p[PG.i];
+  PG.mx = Math.min(99, Math.max(PG.mx, Math.round(el / (el + Math.max(x.s, 1)) * 100)));
+  $('pgL').textContent = '⏱️ ' + (slow ? 'ช้ากว่าที่คาด กำลังทำต่อ' + (x.s > 5 ? ' • เหลืออีกอย่างน้อย ' + dur(x.s) : '') : x.s > 5 ? 'เหลือประมาณ ' + dur(x.s) : 'ใกล้เสร็จแล้ว');
+  $('pgP').textContent = PG.mx + '%'; $('pgI').style.width = PG.mx + '%'; $('pgB').setAttribute('aria-valuenow', PG.mx);
+  $('pgE').textContent = 'ผ่านไปแล้ว ' + mss(el) + ' นาที' + (slow ? '' : ' • คาดว่าเสร็จ ' + hm(n + x.s * 1000)) + (c && c.n > 1 ? ' • รูปยา ' + c.h + ' จาก ' + c.n : '');
+}
+function load() { return call('status').then(function (s) { S = s; draw(); }).catch(function (e) { view('<div class="err">' + esc(e.message || e) + '</div>'); }); }
+function draw() {
+  if (S.kind === 'busy') return view('<h2>ไฟล์นี้ใช้งานจริงอยู่</h2><div class="warn">มี V9 รุ่นเดิมทำงานในไฟล์นี้ และมีรายการรับ-จ่าย ' + S.tx + ' แถว ระบบจึงไม่ยอมให้สร้างทับ</div><div class="card"><b>ให้ทำแบบนี้แทน</b><ol><li>เมนู ไฟล์ → ทำสำเนา</li><li>เปิดไฟล์สำเนา</li><li>กดเมนู 🚀 คลังยา V9 → สร้างระบบ</li></ol></div>');
+  if (S.kind === 'template') return view('<h2>📄 ไฟล์นี้คือต้นแบบสำหรับแจก</h2><div class="warn">อย่าสร้างระบบในไฟล์นี้ เพราะจะแจกต่อไม่ได้</div><div class="card"><b>สร้างระบบให้ รพ.สต. ใหม่</b><ol><li>เมนู <b>ไฟล์ → ทำสำเนา</b></li><li>เปิดไฟล์สำเนา</li><li>กดเมนู <b>🚀 คลังยา V9 → สร้างระบบ / ลิงก์ใช้งาน</b></li></ol></div>');
+  if (S.kind === 'ready') return ready();
+  if (S.kind === 'building') return run(S.step, { src: !!S.src, old: S.mode !== 'new' });
+  form();
+}
+function form() {
+  var old = S.kind === 'old';
+  view('<h2>🚀 สร้างระบบคลังยา (ไม่ต้องใช้ AppSheet)</h2><div class="hint">ยาในไฟล์นี้ ' + S.items + ' รายการ • รับ-จ่าย ' + S.tx + ' แถว</div><div id="msg"></div>' +
+    '<div class="card"><label class="f" for="org">ชื่อหน่วยงาน</label><input type="text" id="org" maxlength="120" value="' + esc(S.org) + '"><div class="two"><div><label class="f" for="hc">รหัสหน่วยบริการ</label><input type="text" id="hc" maxlength="12" value="' + esc(S.hcode) + '" placeholder="5 หลัก • เว้นว่างได้"></div><div><label class="f" for="amp">อำเภอ</label><input type="text" id="amp" value="' + esc(S.amphoe) + '"></div><div><label class="f" for="prv">จังหวัด</label><input type="text" id="prv" value="' + esc(S.province) + '"></div></div>' +
+    '<label class="f" for="pw">' + (old && !S.needPw ? 'รหัสผ่านผู้ใช้ ' : 'ตั้งรหัสผ่านใหม่ของผู้ใช้ ') + esc(S.admin) + '</label><div class="row"><input type="' + (old ? 'password' : 'text') + '" id="pw" autocomplete="new-password" style="flex:1;width:auto" value="' + (old ? '' : esc(rnd())) + '" placeholder="' + (old ? (S.needPw ? 'พิมพ์รหัสใหม่ อย่างน้อย 6 ตัว' : 'เว้นว่าง = ใช้รหัสผ่านเดิม') : '') + '"><button id="eye">👁 แสดง</button><button id="gen">🔄 สุ่ม</button></div><div class="hint">' + (old && S.needPw ? 'ไฟล์นี้ยังใช้รหัสตั้งต้น 1234 จึงต้องตั้งใหม่ก่อนนำข้อมูลจริงมาใส่ • ' : '') + 'จดไว้ก่อนกดสร้าง ระบบเก็บแบบเข้ารหัส เปิดดูย้อนหลังไม่ได้</div></div>' +
+    '<div class="card"><label class="f" for="src" style="margin-top:0">ดึงข้อมูลจากไฟล์ Items อื่น (ไม่บังคับ)</label><input type="text" id="src" value="' + esc(S.src) + '" placeholder="วางลิงก์ไฟล์ Items ต้นทาง • เว้นว่าง = ใช้ข้อมูลในไฟล์นี้"><div class="hint">อ่านอย่างเดียว ไม่แก้ไฟล์ต้นทาง</div>' +
+    '<label class="chk"><input type="checkbox" id="tx"' + (S.tx || old ? ' checked' : '') + '><span><b>เก็บประวัติรับ-จ่ายและยอดคงเหลือ</b><br><span class="hint">ไม่ติ๊ก = เริ่มยอดใหม่ มีแต่รายการยา<b id="txm"></b></span></span></label>' +
+    '<label class="chk"><input type="checkbox" id="img" checked><span><b>คัดลอกรูปยาและลายเซ็นมาไว้ในโฟลเดอร์ใหม่</b><br><span class="hint">ทำเบื้องหลังเป็นรอบ ใช้งานเว็บได้ทันที</span></span></label>' +
+    '<label class="chk"><input type="checkbox" id="trim" checked><span><b>ตัดแท็บรายงานเก่าของ AppSheet ' + S.old + ' แท็บ</b><br><span class="hint">ระบบใหม่ไม่ใช้ ตัดแล้วไฟล์เบาลง</span></span></label>' +
+    '<label class="chk"><input type="checkbox" id="bk" checked><span><b>สำรองข้อมูลอัตโนมัติทุกคืน</b></span></label></div>' +
+    '<div class="tree">📁 <b>' + (S.folder ? esc(S.folder) + '</b> (โฟลเดอร์เดิม เติมเฉพาะที่ขาด)' : 'คลังยาอัจฉริยะ V9 - ชื่อหน่วยงาน</b> (สร้างใหม่)') + '<br>├ 📊 Items<br>├ 🗄️ Items • ข้อมูลระบบเว็บ V9 (ห้ามลบ)<br>├ 📁 Items_Images รูปยา<br>├ 📁 Inventory_Images ลายเซ็น / รูป Lot<br>├ 📁 Backup_Data ข้อมูลสำรอง<br>└ 📁 V9_YearEnd รายงานปิดยอดสิ้นปี</div>' +
+    '<div class="row" style="margin-top:14px"><span class="sp"></span><button class="p" id="go">🚀 สร้างระบบ</button></div>');
+  var hand = false, handC = false; $('tx').onchange = function () { hand = true; }; $('hc').oninput = function () { handC = true; };
+  if (S.kind === 'new' && S.org) $('org').oninput = function () {
+    var same = $('org').value.replace(/\s+/g, ' ').trim() === S.org;
+    if (!handC) $('hc').value = same ? S.hcode : '';
+    if (!hand && S.tx) { $('tx').checked = same; $('txm').textContent = same ? '' : ' • เอาออกให้แล้ว เพราะประวัติในไฟล์นี้เป็นของ ' + S.org; }
+  };
+  $('gen').onclick = function () { $('pw').value = rnd(); $('pw').type = 'text'; };
+  $('eye').onclick = function () { var x = $('pw'); x.type = x.type === 'password' ? 'text' : 'password'; $('eye').textContent = x.type === 'password' ? '👁 แสดง' : '🙈 ซ่อน'; };
+  $('go').onclick = function () {
+    $('go').disabled = true; $('msg').innerHTML = ''; var src = !!$('src').value.trim();
+    call('start', { org: $('org').value, hcode: $('hc').value, amphoe: $('amp').value, province: $('prv').value, pw: $('pw').value, src: $('src').value, tx: $('tx').checked, images: $('img').checked, trim: $('trim').checked, backup: $('bk').checked })
+      .then(function (r) { run(r.next, { src: src, old: old }); }).catch(function (e) { $('go').disabled = false; fail(e); window.scrollTo(0, 0); });
+  };
+}
+var RO = {};
+function run(step, o) {
+  if (BUSY) return; BUSY = true; RO = o || RO;
+  var E = { folder: 12, backup: RO.old ? 10 : 2, tabs: RO.src ? 45 : 12, clean: 5, connect: RO.old ? 20 : 15, finish: 5 };
+  view('<h2>กำลังสร้างระบบ…</h2><div class="hint">ถ้าปิดหน้าต่าง เปิดเมนูเดิมเพื่อทำต่อได้</div><div id="msg"></div><div class="card">' + pgHtml() + '</div><div class="card" id="ls">' + STEPS.map(function (x) { return '<div class="st" id="s_' + x[0] + '"><b>⬜</b><div>' + x[1] + '<div class="m"></div></div><span class="t">ประมาณ ' + dur(E[x[0]]) + '</span></div>'; }).join('') + '</div><div class="row" id="ft"></div>');
+  var i = STEPS.findIndex(function (x) { return x[0] === step; });
+  STEPS.slice(0, i).forEach(function (x) { mark(x[0], '✅', '', ' '); });
+  pgOn(STEPS.slice(Math.max(i, 0)).map(function (x) { return { e: E[x[0]] }; }));
+  next(step);
+}
+function mark(k, ic, m, t) { var d = $('s_' + k); if (!d) return; d.querySelector('b').innerHTML = ic; if (m) d.querySelector('.m').textContent = m; if (t) d.querySelector('.t').textContent = t; }
+function next(step) {
+  if (!step) { BUSY = false; pgOff(); return load(); }
+  mark(step, '<span class="spin"></span>', '');
+  call('step').then(function (r) { if (r.more) mark(r.did, '<span class="spin"></span>', r.msg); else mark(r.did, '✅', r.msg, 'ใช้ ' + Math.max(1, Math.round(pgNext())) + ' วินาที'); next(r.next); })
+    .catch(function (e) { BUSY = false; pgOff('⏸️ หยุดไว้ที่ขั้นนี้'); mark(step, '❌', ''); fail(e); $('ft').innerHTML = '<span class="sp"></span><button class="p" id="rt">🔁 ลองขั้นนี้อีกครั้ง</button>'; $('rt').onclick = function () { run(step); }; });
+}
+function copyOf(l, b) { var r = document.createRange(); r.selectNodeContents($(l)); var s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); $(b).textContent = '✅ คัดลอกแล้ว'; }
+function toTpl() { if ($('tpc')) $('tpc').scrollIntoView(); }
+function tplCard() {
+  var t = S.tpl, h = '<div class="card" id="tpc"><b>📄 ไฟล์ต้นแบบเปล่าสำหรับแจก รพ.สต. อื่น</b><div class="hint">มีทะเบียนยาและรูปยา • ไม่มีรายการรับ-จ่าย ชื่อเจ้าหน้าที่ หรือชื่อหน่วยงานนี้ติดไป • ไม่กระทบข้อมูลในไฟล์นี้</div>';
+  if (t) {
+    h += '<div class="hint" style="margin-top:6px">' + (t.done ? '✅ ' : '⏳ ทำค้างไว้ • ') + esc(t.name) + ' • รูปยา ' + t.have + ' จาก ' + t.total + (t.miss ? ' (หาไฟล์ไม่พบ ' + t.miss + ')' : '') + ' • <a href="' + esc(t.folderUrl) + '">เปิดโฟลเดอร์</a></div>';
+    if (t.done) h += t.shared ? '<div class="ok">🔗 ลิงก์สำหรับแจก (ผู้รับกดแล้วได้สำเนาของตัวเอง)<div class="lk" id="l2">' + esc(t.copy) + '</div><button id="c2">📋 คัดลอก</button></div>'
+      : '<div class="warn"><b>ยังแจกไม่ได้ เพราะโฟลเดอร์ต้นแบบเป็นส่วนตัว</b><br>กดเพื่อให้ทุกคนที่มีลิงก์ดูไฟล์ต้นแบบและรูปยาได้ (แก้ไขไม่ได้)<div class="row" style="margin-top:8px"><button class="p" id="ts">🔗 เปิดให้ทุกคนที่มีลิงก์ดูได้</button></div></div>';
+  }
+  return h + '<div class="row" style="margin-top:8px"><button id="tp">' + (!t ? '📄 สร้างไฟล์ต้นแบบ' : t.done ? '🔄 สร้างใหม่จากโค้ดและทะเบียนยาล่าสุด' : '▶️ ทำต่อ') + '</button></div><div id="tpp" style="margin-top:10px"></div></div>';
+}
+function tplRun(first) {
+  if (!PG) {
+    $('tpp').innerHTML = pgHtml() + '<div class="hint">อย่าปิดหน้าต่างนี้ ย่อหน้าจอไปทำงานอื่นได้</div><div class="st" id="s_f"><b>⬜</b><div>📄 สร้างไฟล์เปล่าและล้างข้อมูลหน่วยงาน</div><span class="t"></span></div><div class="st" id="s_i"><b>⬜</b><div>🖼️ คัดลอกรูปยา<div class="m"></div></div><span class="t"></span></div>';
+    mark(first ? 'f' : 'i', '<span class="spin"></span>', ''); if (!first) mark('f', '✅', '');
+    var g = S.tpl || {}; pgOn((first ? [{ e: 25 }] : []).concat([{ e: Math.max(4, ((g.total || S.items) - (g.have || 0)) * 1.5), r: 1.5 }]));
+    if (!first && S.tpl && S.tpl.total) pgCnt(S.tpl.have, S.tpl.total);
+    $('tpp').scrollIntoView({ block: 'center' });
+  }
+  call('tpl', { first: first }).then(function (r) {
+    if (first) { mark('f', '✅', '', 'ใช้ ' + Math.round(pgNext()) + ' วินาที'); mark('i', '<span class="spin"></span>', ''); }
+    if (!r.more) { pgOff(); return load().then(toTpl); }
+    pgCnt(r.have, r.total); mark('i', '<span class="spin"></span>', r.have + ' จาก ' + r.total); tplRun(false);
+  }).catch(function (e) { pgOff(); load().then(function () { fail(e); }); });
+}
+function imgTxt(g) { return '🖼️ รูป: ' + (g.total ? 'คัดลอกแล้ว ' + g.have + ' จาก ' + g.total + (g.miss ? ' • หาไฟล์ไม่พบ ' + g.miss : '') : 'รอเริ่มรอบแรก') + (g.on ? ' • ⏱️ เหลือประมาณ ' + dur(Math.max(60, g.eta || 300)) + ' (ราว ' + hm(Date.now() + (g.eta || 300) * 1000) + ') • ทำเบื้องหลัง ปิดหน้าต่างได้' : ''); }
+function imgPoll() {
+  if (IT) clearTimeout(IT); IT = null;
+  if (!S.img || !S.img.on) return;
+  IT = setTimeout(function () { if (!$('igl')) return; call('img').then(function (g) { if (!g || !$('igl')) return; S.img = g; $('igl').textContent = imgTxt(g); $('im').disabled = !!g.on; imgPoll(); }).catch(imgPoll); }, 20000);
+}
+function ready() {
+  var g = S.img, h = '<h2>✅ ' + esc(S.org) + '</h2><div class="hint">คลังยาอัจฉริยะเวอร์ชั่น 9 รุ่น ' + esc(S.ver) + ' • ยา ' + S.items + ' รายการ • รับ-จ่าย ' + S.tx + ' แถว</div><div id="msg"></div>';
+  h += '<div class="card"><b>📁 ' + esc(S.folder) + '</b> <a href="' + esc(S.folderUrl) + '">เปิดโฟลเดอร์</a><div class="hint">' + S.dirs.map(function (d) { return (d.ok ? '✅ ' : '❌ ') + esc(d.name); }).join(' • ') + '</div>';
+  if (g) h += '<div class="hint" id="igl" style="margin-top:6px">' + imgTxt(g) + '</div>';
+  h += '</div>';
+  if (S.tzDone) h += '<div class="ok">🕒 ' + (S.tzDone.changed ? 'ชีตใช้เวลาไทยแล้ว (เดิม ' + esc(S.tzDone.from) + ')' : 'ชีตใช้เวลาไทยอยู่แล้ว') + S.tzDone.fy.map(function (x) { return '<br>ปิดยอดปีงบ ' + x.fy + ' ใหม่: ' + baht(x.was) + ' → <b>' + baht(x.now) + '</b> บาท'; }).join('') + '</div>';
+  if (!S.tzOk) h += '<div class="warn"><b>🕒 ชีตนี้ตั้งเขตเวลาเป็น ' + esc(S.tz) + '</b><br>วันที่ของรายการจากแอปเดิมจึงเลื่อนไป 14–15 ชั่วโมงบนเว็บ กดปุ่มนี้เพื่อใช้เวลาไทย (สำรองให้ก่อน และปิดยอดใหม่เฉพาะปีที่ยอดเปลี่ยน)<div class="row" style="margin-top:8px"><button class="p" id="tz">🕒 ปรับเป็นเวลาไทย</button></div><div id="tzp"></div></div>';
+  if (S.pw === 'default') h += '<div class="warn">⚠️ ผู้ใช้ ' + esc(S.admin) + ' ยังใช้รหัสผ่านตั้งต้น — เข้าสู่ระบบแล้วเปลี่ยนทันทีที่ 👤 บัญชีของฉัน</div>';
+  if (S.url) h += '<div class="card"><b>🔗 ลิงก์สำหรับเจ้าหน้าที่</b><div class="lk" id="l1">' + esc(S.github + '?api=' + S.url) + '</div><div class="row"><button id="c1">📋 คัดลอก</button><a href="' + esc(S.github + '?api=' + S.url) + '">เปิดเว็บ</a></div></div>';
+  h += '<div class="card"><b>' + (S.url ? 'เปลี่ยนลิงก์เว็บ' : 'ขั้นสุดท้าย: เปิดใช้เป็นเว็บ') + '</b><ol><li>เมนู <b>ส่วนขยาย → Apps Script</b></li><li>มุมขวาบน <b>ทำให้ใช้งานได้ → การทำให้ใช้งานได้รายการใหม่</b></li><li>ประเภท <b>เว็บแอป</b> • ดำเนินการในฐานะ <b>ฉัน</b> • ผู้มีสิทธิ์เข้าถึง <b>ทุกคน</b></li><li>กด <b>ทำให้ใช้งานได้</b> แล้วคัดลอก URL ที่ลงท้ายด้วย /exec มาวางด้านล่าง</li></ol><div class="row"><input type="text" id="u" style="flex:1;width:auto" value="' + esc(S.url) + '" placeholder="ลิงก์ที่ลงท้ายด้วย /exec"><button class="p" id="su">ตรวจและบันทึก</button></div></div>';
+  if (S.canPull) h += '<div class="card"><b>📥 ดึงข้อมูลล่าสุดจากไฟล์ Items เดิมอีกครั้ง</b><div class="hint">ใช้ก่อนวันเปลี่ยนมาใช้เว็บจริง • ข้อมูลในไฟล์นี้จะถูกแทนที่ด้วยข้อมูลล่าสุดจากต้นทาง (สำรองให้ก่อน) • เมื่อเริ่มบันทึกจากเว็บแล้ว ปุ่มนี้จะหายไป</div><div class="row" style="margin-top:8px"><input type="text" id="ps" style="flex:1;width:auto" value="' + esc(S.src) + '" placeholder="ลิงก์ไฟล์ Items ต้นทาง"><button id="pl">📥 ดึงข้อมูล</button></div></div>';
+  h += tplCard();
+  h += '<div class="card"><b>🔑 ตั้งรหัสผ่านผู้ใช้ ' + esc(S.admin) + ' ใหม่ (กรณีลืม)</b><div class="row" style="margin-top:8px"><input type="password" id="np" autocomplete="new-password" style="flex:1;width:auto" placeholder="รหัสใหม่ อย่างน้อย 6 ตัว"><button id="sp">บันทึกรหัสใหม่</button></div></div>';
+  h += '<div class="row"><button id="im"' + (g && g.on ? ' disabled' : '') + '>🖼️ คัดลอกรูปที่ยังขาด</button><span class="sp"></span><button id="rf">🔄 รีเฟรช</button></div>';
+  view(h);
+  if ($('c1')) $('c1').onclick = function () { copyOf('l1', 'c1'); };
+  $('su').onclick = function () { $('su').disabled = true; call('saveUrl', { url: $('u').value }).then(function (s) { S = s; draw(); }).catch(function (e) { $('su').disabled = false; fail(e); window.scrollTo(0, 0); }); };
+  $('rf').onclick = load;
+  imgPoll();
+  $('tp').onclick = function () {
+    if (PG) return;
+    if (S.tpl && S.tpl.done && $('tp').dataset.ok !== '1') { $('tp').dataset.ok = '1'; $('tp').textContent = 'กดอีกครั้ง: ลิงก์แจกจะเปลี่ยนเป็นไฟล์ใหม่'; return; }
+    $('tp').disabled = true; tplRun(!(S.tpl && !S.tpl.done));
+  };
+  if ($('ts')) $('ts').onclick = function () {
+    if ($('ts').dataset.ok !== '1') { $('ts').dataset.ok = '1'; $('ts').textContent = 'กดอีกครั้งเพื่อยืนยัน'; return; }
+    $('ts').disabled = true; call('tplShare').then(function (s) { S = s; draw(); toTpl(); }).catch(function (e) { $('ts').disabled = false; fail(e); window.scrollTo(0, 0); });
+  };
+  if ($('c2')) $('c2').onclick = function () { copyOf('l2', 'c2'); };
+  if ($('tz')) $('tz').onclick = function () { if (PG) return; $('tz').disabled = true; $('tz').innerHTML = '<span class="spin"></span> กำลังปรับ…'; $('tzp').innerHTML = pgHtml(); pgOn([{ e: 60 }]); call('tz').then(function (s) { pgOff(); S = s; draw(); }).catch(function (e) { pgOff(); $('tzp').innerHTML = ''; $('tz').disabled = false; $('tz').textContent = '🕒 ลองอีกครั้ง'; fail(e); window.scrollTo(0, 0); }); };
+  $('sp').onclick = function () { $('sp').disabled = true; call('setPw', { pw: $('np').value }).then(function (s) { S = s; draw(); $('msg').innerHTML = '<div class="ok">ตั้งรหัสผ่านใหม่แล้ว</div>'; window.scrollTo(0, 0); }).catch(function (e) { $('sp').disabled = false; fail(e); window.scrollTo(0, 0); }); };
+  $('im').onclick = function () { $('im').disabled = true; call('images').then(function (s) { S = s; draw(); }).catch(fail); };
+  if ($('pl')) $('pl').onclick = function () {
+    if ($('pl').dataset.ok !== '1') { $('pl').dataset.ok = '1'; $('pl').textContent = 'กดอีกครั้งเพื่อยืนยัน'; return; }
+    $('pl').disabled = true; call('pull', { src: $('ps').value }).then(function (r) { run(r.next, { src: true, old: true }); }).catch(function (e) { $('pl').disabled = false; fail(e); window.scrollTo(0, 0); });
+  };
+}
+load();
+</script></body></html>
