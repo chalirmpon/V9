@@ -41,7 +41,7 @@ button{font:inherit;font-weight:600;font-size:16px;border:0;border-radius:12px;p
 <body>
 <div class="box" id="vLoad">
   <img src="icon-192.png" alt="">
-  <h1>คลังยาอัจฉริยะ V9</h1>
+  <h1 id="lApp">คลังยาอัจฉริยะ V9</h1>
   <p class="sub" id="lMsg">กำลังเปิดระบบ…</p>
   <div class="bar" id="lBar"><i></i></div>
   <div class="err" id="lErr"></div>
@@ -58,10 +58,11 @@ button{font:inherit;font-weight:600;font-size:16px;border:0;border-radius:12px;p
   <p class="note">ข้อมูล ผู้ใช้ และรหัสผ่าน อยู่ในระบบของหน่วยงานเหมือนเดิม หน้านี้ไม่เก็บข้อมูลยา<br>ขอลิงก์ได้จากผู้ดูแลระบบ (⚙️ ตั้งค่า หรือ Deploy › Manage deployments)</p>
 </form>
 <script>
-/* คลังยาอัจฉริยะ V9 — หน้าเปิดระบบจาก GitHub Pages (loader 1.1.0)
+/* คลังยาอัจฉริยะ V9 — หน้าเปิดระบบจาก GitHub Pages (loader 1.2.0)
  * โหลดหน้าเว็บ V9 สดจากโปรเจกต์ Apps Script ของหน่วยงาน (?api=…/exec) แล้วส่งคำสั่งกลับไปที่โปรเจกต์นั้น
  * 1.1.0: ติดตั้งเป็นแอปแยกต่อหน่วยงาน (manifest ของแต่ละแห่ง: id + start_url มีลิงก์ของแห่งนั้น + ชื่อหน่วยงาน)
  *        และแยกข้อมูลที่หน้า V9 จำไว้ในเครื่อง (dv9_*) ตามหน่วยงาน ไม่ปนกันเมื่อเครื่องเดียวเปิดหลายแห่ง
+ * 1.2.0: หน้ากำลังเปิดแสดงชื่อระบบตามรุ่นของหน่วยงานนั้น (จำชื่อจากครั้งก่อน)
  * ต้องมีไฟล์ WebGitHub.gs ในโปรเจกต์ V9 • พัฒนาโดย นายเฉลิมพล ศรีนวลแสง นวก.สธ.ชพ. */
 /* <SITEMF> ส่วนนี้ต้องเหมือนกันทุกตัวอักษรใน index.html และ sw.js (ชุดทดสอบตรวจให้) */
 var V9MF = (function () {
@@ -117,7 +118,7 @@ var V9MF = (function () {
 /* </SITEMF> */
 (function () {
   'use strict';
-  var LOADER = '1.1.0', K_API = 'v9w_api', K_TRUST = 'v9w_trusted', K_NAMES = 'v9w_names';
+  var LOADER = '1.2.0', K_API = 'v9w_api', K_TRUST = 'v9w_trusted', K_NAMES = 'v9w_names', K_APPS = 'v9w_apps';
   var DEV = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   var ROOT = location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
   var CUR = { api: '', title: '' };
@@ -168,6 +169,17 @@ var V9MF = (function () {
     var ks = Object.keys(o);
     while (ks.length > 20) delete o[ks.shift()];
     ls(K_NAMES, JSON.stringify(o));
+  }
+  /* ชื่อระบบ (เช่น "คลังยาอัจฉริยะ V9") ตามรุ่นที่หน่วยงานนั้นใช้ — ผิดพลาดตรงไหนก็ใช้ชื่อเดิม ไม่กระทบการเปิดระบบ */
+  function showApp(api, now) {
+    try {
+      var o = {}, k = V9MF.key(api), a = String(now || '').replace(/[\u0000-\u001f<>"]/g, ' ').trim().slice(0, 60);
+      try { o = JSON.parse(ls(K_APPS) || '{}'); } catch (e) { }
+      if (!o || typeof o !== 'object' || Array.isArray(o)) o = {};
+      if (a && o[k] !== a) { delete o[k]; o[k] = a; var ks = Object.keys(o); while (ks.length > 20) delete o[ks.shift()]; ls(K_APPS, JSON.stringify(o)); }
+      a = a || (typeof o[k] === 'string' ? o[k] : '') || 'คลังยาอัจฉริยะ V9';
+      $('lApp').textContent = a; document.title = a;
+    } catch (e) { }
   }
   /* manifest ของหน่วยงาน: ผ่าน service worker (https — Android ติดตั้งเป็นแอปเต็มได้) หรือ data: เมื่อยังไม่มี service worker */
   function swOn() { try { return !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch (e) { return false; } }
@@ -319,8 +331,9 @@ var V9MF = (function () {
 
   function load(api) {
     show('vLoad'); err('lErr', ''); $('lAct').hidden = true; $('lBar').hidden = false;
-    $('lMsg').textContent = 'กำลังเปิดระบบ…';
+    $('lMsg').textContent = 'กำลังเปิดระบบ…'; showApp(api);
     getJson(q(api, 'page')).then(function (j) {
+      showApp(api, j.app);
       $('lMsg').textContent = (j.title || 'กำลังเปิดระบบ') + ' • รุ่น ' + (j.ver || '');
       if (j.title) { keepName(api, j.title); setMf(api, j.title); }
       render(api, j);
