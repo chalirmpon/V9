@@ -1,10 +1,10 @@
 /* =====================================================================
- * 🔄 อัปเดตรุ่นจาก GitHub + ย้อนกลับ  — คลังยาอัจฉริยะ V9 • Update 1.1.0
+ * 🔄 อัปเดตรุ่นจาก GitHub + ย้อนกลับ  — คลังยาอัจฉริยะ V9 • Update 1.1.2
  * ใช้ได้ทั้งรุ่นที่ใช้คู่กับแอป AppSheet (9.1.6 ขึ้นไป) และรุ่นเว็บล้วน (WEB) เลือกช่องรุ่นให้เองจากโค้ดในไฟล์
  * ---------------------------------------------------------------------
  * ติดตั้งครั้งเดียวต่อแห่ง (ราว 3 นาที)
  *   1) เพิ่มไฟล์สคริปต์ชื่อ Update วางโค้ดนี้ทั้งหมด แล้วบันทึก (ไฟล์นี้ต้องอยู่ท้ายสุด)
- *   2) ช่องฟังก์ชันด้านบนเลือก UP_start กด ▶ เรียกใช้ → อนุญาตสิทธิ์ถ้า Google ถาม → รอจนขึ้น ✅
+ *   2) ช่องฟังก์ชันด้านบนเลือก UP_start กด ▶ เรียกใช้ → ถ้า Google ถามสิทธิ์ ให้ติ๊ก "เลือกทั้งหมด" แล้วกดอนุญาต → รอจนขึ้น ✅
  *   3) การทำให้ใช้งานได้ › จัดการการทำให้ใช้งานได้ › ✏️ › เวอร์ชันใหม่ › ทำให้ใช้งานได้
  *   ครั้งต่อไปกดอัปเดตจากหน้าเว็บ ไม่ต้องวางโค้ดหรือดีพลอยอีก
  * ---------------------------------------------------------------------
@@ -17,6 +17,7 @@
  * ===================================================================== */
 /** ▶ ครั้งแรก: เลือกฟังก์ชันนี้ แล้วกด เรียกใช้ */
 function UP_start() {
+  if (ScriptApp.requireAllScopes) ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);   // สิทธิ์ข้อไหนยังไม่ได้เลือก Google จะเปิดหน้าขอสิทธิ์ซ้ำให้
   var s = UP_st_(), t0 = Date.now(), r = { more: true };
   if (s.on) {
     console.log('ติดตั้งตัวอัปเดตไว้แล้ว ใช้รุ่น ' + UP_ver_(s) + ' • อัปเดตครั้งต่อไปกดที่หน้าเว็บ ⚙️ ตั้งค่า → 💾 สำรองข้อมูล / รุ่น หรือเมนูในชีต Items');
@@ -30,7 +31,17 @@ function UP_start() {
   }
   console.log('✅ เสร็จใน ' + Math.round((Date.now() - t0) / 1000) + ' วินาที • เหลือขั้นสุดท้าย: การทำให้ใช้งานได้ › จัดการการทำให้ใช้งานได้ › ✏️ แก้ไข › เวอร์ชัน: เวอร์ชันใหม่ › ทำให้ใช้งานได้');
 }
-var UP_VERSION = '1.1.0';
+/** ▶ เปิดสำรองข้อมูลอัตโนมัติทุกคืน และตรวจว่ามีทริกเกอร์เก่าที่ไม่มีฟังก์ชันแล้วหรือไม่ (รันซ้ำได้ ไม่สร้างซ้ำ ไม่ลบอะไร) */
+function UP_backup() {
+  if (ScriptApp.requireScopes) ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, ['script.scriptapp', 'drive', 'spreadsheets'].map(function (x) { return 'https://www.googleapis.com/auth/' + x; }));
+  var names = function () { return ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); }); }, had = names().indexOf('nightlyBackup') >= 0;
+  if (!had) ScriptApp.newTrigger('nightlyBackup').timeBased().everyDays(1).atHour(2).create();
+  var L = names(), old = L.filter(function (n) { return typeof globalThis[n] !== 'function'; });
+  if (L.indexOf('nightlyBackup') < 0) throw new Error('❌ เปิดสำรองอัตโนมัติไม่สำเร็จ');
+  console.log('✅ สำรองอัตโนมัติทุกคืน ช่วง 02.00–03.00 น. ' + (had ? 'เปิดอยู่แล้ว' : 'เปิดให้แล้ว') + ' • ทริกเกอร์ทั้งหมด: ' + L.join(', '));
+  console.log(old.length ? '⚠️ ทริกเกอร์เก่าที่ไม่มีฟังก์ชันแล้ว (ลบได้ที่เมนู ⏰ ทริกเกอร์): ' + old.join(', ') : '✅ ไม่มีทริกเกอร์เก่าค้าง');
+}
+var UP_VERSION = '1.1.2';
 var UP_SITE = 'https://chalirmpon.github.io/V9/release/';
 var UP_KEY = '9d987d6cec82d62ee4af9b86bd5f44f5c1d69e0d83456c594f867be8c6559a717a585afc3e831f5686f77127ab0c46193110d2f48af549b764e103d553d7092764fbd304a1eeda0c8929ab79cf72681f947f6b61079b4a649a2ce5c384a6fe1868b0a482f2653579ed45b2d578f308c4c3342eb4699e965983fd78c5f39d7c935864c8541eb4f64ea7aecdbb2c6637a216a9408d4258d2617becdfd71a84aa6f5713228c87bb504f1d15be85bbc2a5ca14b766327cee663a323c0c7f1a21cc6b3827509b72db56dc5a9155d93bef6936fa96da5ffa14a97820a4434f88ec92314fd750628e8a376580127e73c7626743360e779f3dd413b15061f5e4b7d2f695';   // กุญแจสาธารณะ — รับเฉพาะรุ่นที่ผู้พัฒนาลงลายเซ็น
 var UP_PROP = 'V9_UP', UP_TOK = 'V9_UP_TOK', UP_DIR = 'V9_Code (ห้ามลบ)';
